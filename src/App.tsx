@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { supabase } from './lib/supabaseClient';
 import Header from './components/Header';
 import SearchBar from './components/SearchBar';
 import FilterBar from './components/FilterBar';
@@ -101,6 +102,27 @@ function Dashboard({
 
   const stats = useMemo(() => computeStats(expedientes), [expedientes]);
 
+  // Avance de pago por expediente (solo administradores): pactado vs cobrado según la tabla honorarios
+  const [pagos, setPagos] = useState<Record<string, { pactado: number; cobrado: number }>>({});
+  useEffect(() => {
+    if (!isAdmin) { setPagos({}); return; }
+    let vivo = true;
+    supabase.from('honorarios').select('expediente_id, monto, fecha_pago').then(({ data }) => {
+      if (!vivo || !data) return;
+      const m: Record<string, { pactado: number; cobrado: number }> = {};
+      for (const h of data as { expediente_id: number | null; monto: number | string; fecha_pago: string | null }[]) {
+        if (h.expediente_id == null) continue;
+        const k = String(h.expediente_id);
+        const o = (m[k] ||= { pactado: 0, cobrado: 0 });
+        const monto = Number(h.monto) || 0;
+        o.pactado += monto;
+        if (h.fecha_pago) o.cobrado += monto;
+      }
+      setPagos(m);
+    });
+    return () => { vivo = false; };
+  }, [isAdmin, showInformes]);
+
   const filtered = useMemo(() => {
     let list = expedientes.filter((e) => !e.concluido);
 
@@ -191,13 +213,15 @@ function Dashboard({
             </div>
 
             <div className="lg:flex lg:items-start lg:gap-5">
-              <div className={`lg:w-[420px] lg:shrink-0 space-y-5 ${selected ? 'hidden lg:block' : ''}`}>
+              <div className={`space-y-5 ${selected ? 'hidden lg:block lg:w-[420px] lg:shrink-0' : 'w-full'}`}>
                 {tab === 'tabla' && (
                   <ExpedientesTable
                     expedientes={filtered}
                     onSelect={seleccionar}
                     selectedId={selectedId}
                     tieneActualizacion={esCliente ? tieneActualizacion : undefined}
+                    angosto={!!selected}
+                    pagos={isAdmin ? pagos : undefined}
                   />
                 )}
                 {tab === 'calendario' && <CalendarioView expedientes={filtered} onSelect={seleccionar} />}
@@ -205,7 +229,7 @@ function Dashboard({
                 {tab === 'escritos' && <EscritosView expedientes={filtered} onSelect={seleccionar} />}
               </div>
 
-              <div className={`flex-1 min-w-0 ${selected ? '' : 'hidden lg:block'}`}>
+              <div className={`flex-1 min-w-0 ${selected ? '' : 'hidden'}`}>
                 {selected ? (
                   <ExpedienteDetail
                     key={selected.id}
