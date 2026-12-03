@@ -48,7 +48,9 @@ function TarjetaExpediente({
   const [monto, setMonto] = useState(e.montoRiesgo != null ? String(e.montoRiesgo) : '');
   const [guardando, setGuardando] = useState(false);
   const dias = diasPara(e.fechaLimite);
-  const contraparte = e.posicionCliente === 'actor' || e.posicionCliente === 'quejoso' ? e.demandado : e.actor;
+  const esActor = e.posicionCliente === 'actor' || e.posicionCliente === 'quejoso';
+  const contraparte = esActor ? e.demandado : e.actor;
+  const parteCliente = esActor ? e.actor : e.demandado;
 
   const guardar = async () => {
     setGuardando(true);
@@ -70,7 +72,8 @@ function TarjetaExpediente({
     <div className={`border rounded-lg p-3 ${e.concluido ? 'bg-slate-50 border-navy-900/5 opacity-70' : 'bg-white border-navy-900/10'}`}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="text-sm font-semibold text-navy-900 truncate">{contraparte || '—'}</div>
+          <div className="text-sm font-semibold text-navy-900 truncate">{parteCliente || contraparte || '—'}</div>
+          {parteCliente && contraparte && <div className="text-[11px] text-navy-900/50 truncate">vs {contraparte}</div>}
           <div className="text-xs text-navy-900/60 truncate">
             Exp. {e.numero} · {e.juzgado}
           </div>
@@ -168,9 +171,33 @@ function PanelHonorarios({
   const nombreExp = (id: number | null) => {
     const e = expedientes.find((x) => x.id === id);
     if (!e) return 'General';
-    const cp = e.posicionCliente === 'actor' || e.posicionCliente === 'quejoso' ? e.demandado : e.actor;
-    return `${cp} · ${e.numero}`;
+    const esActor = e.posicionCliente === 'actor' || e.posicionCliente === 'quejoso';
+    return `${(esActor ? e.actor : e.demandado) || (esActor ? e.demandado : e.actor)} · ${e.numero}`;
   };
+  const nombreParte = (id: number | null) => {
+    const e = expedientes.find((x) => x.id === id);
+    if (!e) return 'General';
+    const esActor = e.posicionCliente === 'actor' || e.posicionCliente === 'quejoso';
+    return (esActor ? e.actor : e.demandado) || e.numero;
+  };
+  const esExito = (h: Honorario) => /[ée]xito/i.test(h.concepto + ' ' + (h.evento ?? ''));
+  const limpiar = (concepto: string, nombre: string) => {
+    const i = concepto.indexOf(' — ');
+    return i > 0 && i < 60 && nombre ? concepto.slice(i + 3) : concepto;
+  };
+  const grupos = useMemo(() => {
+    const m = new Map<string, Honorario[]>();
+    for (const h of honorarios) {
+      const k = h.expedienteId == null ? 'g' : String(h.expedienteId);
+      m.set(k, [...(m.get(k) ?? []), h]);
+    }
+    return Array.from(m.entries())
+      .map(([clave, items]) => ({ clave, nombre: nombreParte(items[0].expedienteId), items: [...items].sort((a, b) => a.id - b.id) }))
+      .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [honorarios, expedientes]);
+  const [abiertos, setAbiertos] = useState<string[]>([]);
+  const alternar = (k: string) => setAbiertos((xs) => (xs.includes(k) ? xs.filter((x) => x !== k) : [...xs, k]));
   const err = (e: unknown) => alert('Error: ' + (e instanceof Error ? e.message : String(e)));
   const agregar = () => {
     if (!nuevo.concepto.trim() || !nuevo.monto.trim()) return;
@@ -192,35 +219,66 @@ function PanelHonorarios({
         <Lock size={10} /> HONORARIOS
       </div>
       <div className="grid grid-cols-3 gap-2 mb-3 text-center">
-        <div><div className="text-[10px] text-navy-900/50">Pactado</div><div className="text-sm font-semibold">{fmtMonto(pactado) || '$0.00'}</div></div>
-        <div><div className="text-[10px] text-navy-900/50">Cobrado</div><div className="text-sm font-semibold text-emerald-700">{fmtMonto(cobrado) || '$0.00'}</div></div>
-        <div><div className="text-[10px] text-navy-900/50">Por cobrar</div><div className="text-sm font-semibold text-amber-700">{fmtMonto(pactado - cobrado) || '$0.00'}</div></div>
+        <div><div className="text-[11px] text-navy-900/50">Pactado</div><div className="text-base font-semibold">{fmtMonto(pactado) || '$0.00'}</div></div>
+        <div><div className="text-[11px] text-navy-900/50">Cobrado</div><div className="text-base font-semibold text-emerald-700">{fmtMonto(cobrado) || '$0.00'}</div></div>
+        <div><div className="text-[11px] text-navy-900/50">Por cobrar</div><div className="text-base font-semibold text-amber-700">{fmtMonto(pactado - cobrado) || '$0.00'}</div></div>
       </div>
-      <div className="space-y-1 max-h-64 overflow-y-auto">
-        {honorarios.map((h) => (
-          <div key={h.id} className="flex items-center gap-2 text-[11px] border-b border-navy-900/5 py-1">
-            <div className="flex-1 min-w-0">
-              <div className="truncate text-navy-900"><b>{h.concepto}</b> · {fmtMonto(h.monto)}</div>
-              <div className="truncate text-navy-900/50">{nombreExp(h.expedienteId)}{h.evento ? ' · ' + h.evento : ''}</div>
-            </div>
-            {h.fechaPago ? (
-              <span className="text-emerald-700 whitespace-nowrap">Pagado {fmtFecha(h.fechaPago)}</span>
-            ) : (
-              <button
-                onClick={() => {
-                  const f = prompt('Fecha de pago (AAAA-MM-DD)', new Date().toISOString().slice(0, 10));
-                  if (f) onGuardar({ ...h, fechaPago: f }).catch(err);
-                }}
-                className="flex items-center gap-1 text-amber-700 hover:underline whitespace-nowrap"
-              >
-                <Check size={11} /> Marcar pagado
+      <div className="space-y-2 max-h-[60vh] overflow-y-auto pr-1">
+        {grupos.map((g) => {
+          const fijos = g.items.filter((h) => !esExito(h));
+          const exito = g.items.filter(esExito);
+          const pFijo = fijos.reduce((a, h) => a + h.monto, 0);
+          const cFijo = fijos.filter((h) => h.fechaPago).reduce((a, h) => a + h.monto, 0);
+          const nPag = fijos.filter((h) => h.fechaPago).length;
+          const avance = pFijo > 0 ? Math.min(100, (cFijo / pFijo) * 100) : 0;
+          const abierto = abiertos.includes(g.clave);
+          return (
+            <div key={g.clave} className="border border-navy-900/10 rounded-lg">
+              <button onClick={() => alternar(g.clave)} className="w-full text-left px-3 py-2.5 hover:bg-navy-900/[0.02]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-semibold text-navy-900 truncate">{g.nombre}</span>
+                  {abierto ? <ChevronUp size={15} className="text-navy-900/40 shrink-0" /> : <ChevronDown size={15} className="text-navy-900/40 shrink-0" />}
+                </div>
+                <div className="mt-1.5 h-2.5 rounded-full bg-navy-900/[0.07] overflow-hidden">
+                  <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${avance}%` }} />
+                </div>
+                <div className="mt-1 flex flex-wrap justify-between gap-x-2 text-xs text-navy-900/60">
+                  <span>{nPag} de {fijos.length} pago{fijos.length === 1 ? '' : 's'} · {fmtMonto(cFijo) || '$0.00'} de {fmtMonto(pFijo) || '$0.00'}</span>
+                  {exito.length > 0 && <span className="text-navy-900/45">+ éxito {fmtMonto(exito.reduce((a, h) => a + h.monto, 0))}</span>}
+                </div>
               </button>
-            )}
-            <button onClick={() => confirm('¿Eliminar este concepto?') && onEliminar(h.id).catch(err)} className="text-navy-900/30 hover:text-red-600">
-              <Trash2 size={11} />
-            </button>
-          </div>
-        ))}
+              {abierto && (
+                <div className="border-t border-navy-900/5 px-3 py-1.5">
+                  {g.items.map((h) => (
+                    <div key={h.id} className="flex items-center gap-2 text-xs py-1.5 border-b border-navy-900/5 last:border-0">
+                      <span className={`w-2 h-2 rounded-full shrink-0 ${h.fechaPago ? 'bg-emerald-500' : 'bg-navy-900/15'}`} />
+                      <div className="flex-1 min-w-0">
+                        <div className="truncate text-navy-900"><b>{limpiar(h.concepto, g.nombre)}</b> · {fmtMonto(h.monto)}</div>
+                        {h.evento && <div className="truncate text-navy-900/50">{h.evento}</div>}
+                      </div>
+                      {h.fechaPago ? (
+                        <span className="text-emerald-700 whitespace-nowrap">Pagado {fmtFecha(h.fechaPago)}</span>
+                      ) : (
+                        <button
+                          onClick={() => {
+                            const f = prompt('Fecha de pago (AAAA-MM-DD)', new Date().toISOString().slice(0, 10));
+                            if (f) onGuardar({ ...h, fechaPago: f }).catch(err);
+                          }}
+                          className="flex items-center gap-1 text-amber-700 hover:underline whitespace-nowrap"
+                        >
+                          <Check size={12} /> Marcar pagado
+                        </button>
+                      )}
+                      <button onClick={() => confirm('¿Eliminar este concepto?') && onEliminar(h.id).catch(err)} className="text-navy-900/30 hover:text-red-600">
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
         {honorarios.length === 0 && <div className="text-xs text-navy-900/40">Sin honorarios registrados.</div>}
       </div>
       <div className="mt-3 border-t border-navy-900/10 pt-2 space-y-1.5">
@@ -365,7 +423,7 @@ export default function InformesView({ userEmail, onClose }: Props) {
           ) : loading && !expedientes.length ? (
             <div className="text-center text-sm text-navy-900/50 py-16">Cargando...</div>
           ) : (
-            <div className="grid lg:grid-cols-[1fr_380px] gap-5">
+            <div className="grid lg:grid-cols-[1fr_440px] gap-5">
               <div className="space-y-4">
                 <div className="grid grid-cols-3 gap-3">
                   <div className="bg-white rounded-lg p-3 shadow-sm">
