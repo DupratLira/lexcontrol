@@ -55,6 +55,20 @@ export interface Apelacion {
   creadoEn: string;
 }
 
+// Escrito por realizar. Un expediente puede tener varios a la vez.
+// `completado` = ya se presentó (se conserva como historial).
+export interface Escrito {
+  id: string;
+  expedienteId: string;
+  tipo: string;
+  fechaLimite: string | null; // YYYY-MM-DD
+  comentario: string | null;
+  completado: boolean;
+  completadoEn: string | null;
+  creadoPor: string | null;
+  creadoEn: string;
+}
+
 export interface Expediente {
   id: string;
   materia: Materia;
@@ -72,9 +86,13 @@ export interface Expediente {
   proximoARealizar: string;
   fechaLimite: string | null;
 
+  // escritoPendiente se calcula: true si hay al menos un escrito sin presentar.
+  // escritoTipo / escritoFechaLimite son las columnas antiguas (un solo escrito);
+  // se conservan solo como respaldo mientras exista la tabla `escritos`.
   escritoPendiente: boolean;
   escritoTipo: string | null;
   escritoFechaLimite: string | null;
+  escritos: Escrito[];
 
   amparos: Amparo[];
   apelaciones: Apelacion[];

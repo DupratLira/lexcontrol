@@ -197,7 +197,10 @@ export default function ExpedientesTable({ expedientes, onSelect, selectedId, ti
                         {exp.amparos.length > 0 && (
                           <Badge tone="red">AMPARO{exp.amparos.length > 1 ? ` ×${exp.amparos.length}` : ''}</Badge>
                         )}
-                        {exp.escritoPendiente && <Badge tone="amber">ESCRITO</Badge>}
+                        {exp.escritoPendiente && (() => {
+                          const n = exp.escritos.filter((x) => !x.completado).length;
+                          return <Badge tone="amber">ESCRITO{n > 1 ? ` ×${n}` : ''}</Badge>;
+                        })()}
                         {exp.apelaciones.length > 0 && (
                           <Badge tone="slate">APELACIÓN{exp.apelaciones.length > 1 ? ` ×${exp.apelaciones.length}` : ''}</Badge>
                         )}

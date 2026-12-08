@@ -46,7 +46,7 @@ export function computeStats(expedientes: Expediente[]): DashboardStats {
     total: activos.length,
     amparos: activos.filter((e) => e.amparos.length > 0).length,
     apelaciones: activos.filter((e) => e.apelaciones.length > 0).length,
-    escritos: activos.filter((e) => e.escritoPendiente).length,
+    escritos: activos.reduce((n, e) => n + e.escritos.filter((x) => !x.completado).length, 0),
     urgentes: activos.filter(isVencimientoUrgente).length,
     congelados: activos.filter(isCongelado).length,
     porMateria,

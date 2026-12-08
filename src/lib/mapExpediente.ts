@@ -1,4 +1,4 @@
-import type { Amparo, Apelacion, Expediente, Materia, MotivoConclusion, TipoAmparo } from '../types';
+import type { Amparo, Apelacion, Escrito, Expediente, Materia, MotivoConclusion, TipoAmparo } from '../types';
 
 // Nombres reales de columnas en la tabla `expedientes` de Supabase
 // (confirmados directamente contra la base de datos existente).
@@ -78,6 +78,22 @@ export function rowToExpediente(row: ExpedienteRow): Expediente {
     escritoTipo: row.escrito_tipo,
     escritoFechaLimite: row.escrito_fecha_limite,
 
+    // Respaldo: mientras no exista la tabla `escritos`, el escrito unico de las
+    // columnas antiguas se muestra como un elemento de la lista.
+    escritos: row.es_escrito_pendiente
+      ? [{
+          id: `legacy-${row.id}`,
+          expedienteId: String(row.id),
+          tipo: row.escrito_tipo || 'Escrito',
+          fechaLimite: row.escrito_fecha_limite,
+          comentario: null,
+          completado: false,
+          completadoEn: null,
+          creadoPor: null,
+          creadoEn: row.created_at,
+        }]
+      : [],
+
     amparos: [],
     apelaciones: [],
 
@@ -101,6 +117,32 @@ export function rowToExpediente(row: ExpedienteRow): Expediente {
     actualizadoEn: row.updated_at,
 
     bitacora: [],
+  };
+}
+
+export interface EscritoRow {
+  id: string;
+  expediente_id: string;
+  tipo: string;
+  fecha_limite: string | null;
+  comentario: string | null;
+  completado: boolean | null;
+  completado_en: string | null;
+  created_by_email: string | null;
+  created_at: string;
+}
+
+export function rowToEscrito(row: EscritoRow): Escrito {
+  return {
+    id: row.id,
+    expedienteId: row.expediente_id,
+    tipo: row.tipo,
+    fechaLimite: row.fecha_limite,
+    comentario: row.comentario ?? null,
+    completado: !!row.completado,
+    completadoEn: row.completado_en ?? null,
+    creadoPor: row.created_by_email ?? null,
+    creadoEn: row.created_at,
   };
 }
 

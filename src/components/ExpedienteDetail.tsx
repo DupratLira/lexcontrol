@@ -6,6 +6,7 @@ import {
 import type { Expediente, Materia, TipoAmparo } from '../types';
 import { MATERIAS } from '../types';
 import Toggle from './Toggle';
+import EscritosSection, { type DatosEscrito } from './EscritosSection';
 import ConcluirExpedienteModal, { type DatosConclusion } from './ConcluirExpedienteModal';
 import { syncFechaLimiteToCalendar, syncAudienciaToCalendar } from '../services/googleCalendar';
 
@@ -22,6 +23,10 @@ interface Props {
   onAddApelacion: (datos: { sala: string; toca: string; tipo: string; comentario?: string | null }) => void;
   onUpdateApelacion: (apelacionId: string, datos: { sala: string; toca: string; tipo: string; comentario?: string | null }) => void;
   onEliminarApelacion: (apelacionId: string) => void;
+  onAddEscrito: (datos: DatosEscrito) => void;
+  onUpdateEscrito: (escritoId: string, datos: DatosEscrito) => void;
+  onMarcarEscrito: (escritoId: string, completado: boolean) => void;
+  onEliminarEscrito: (escritoId: string) => void;
   onConcluir: (datos: DatosConclusion) => void;
   onEliminar: () => void;
   soloLectura?: boolean;
@@ -39,6 +44,7 @@ const MATERIA_STYLE: Record<Materia, string> = {
 export default function ExpedienteDetail({
   expediente, onBack, onUpdate, onAddActuacion, onUpdateActuacion, onEliminarActuacion,
   onAddAmparo, onUpdateAmparo, onEliminarAmparo, onAddApelacion, onUpdateApelacion, onEliminarApelacion,
+  onAddEscrito, onUpdateEscrito, onMarcarEscrito, onEliminarEscrito,
   onConcluir, onEliminar, soloLectura, isAdmin,
 }: Props) {
   const [local, setLocal] = useState(expediente);
@@ -78,7 +84,8 @@ export default function ExpedienteDetail({
   };
 
   const guardar = () => {
-    onUpdate(local);
+    const { escritos: _e, escritoPendiente: _p, escritoTipo: _t, escritoFechaLimite: _f, ...resto } = local;
+    onUpdate(resto);
     setSavedFlash(true);
     setTimeout(() => setSavedFlash(false), 1600);
   };
@@ -217,31 +224,14 @@ export default function ExpedienteDetail({
           )}
         </div>
 
-        <div className="border border-amber-300 bg-amber-50 rounded-lg px-4 py-3 space-y-3">
-          <label className="flex items-center gap-3 cursor-pointer">
-            <Toggle checked={local.escritoPendiente} disabled={soloLectura} onChange={(v) => patch('escritoPendiente', v)} />
-            <FileText size={16} className="text-amber-600" />
-            <span className="text-sm font-medium text-amber-800">¿Hay escrito próximo por realizar?</span>
-          </label>
-          {local.escritoPendiente && (
-            <div className="grid sm:grid-cols-2 gap-3 pl-9">
-              <input
-                value={local.escritoTipo ?? ''}
-                disabled={soloLectura}
-                onChange={(e) => patch('escritoTipo', e.target.value || null)}
-                placeholder="Tipo de escrito"
-                className="border border-amber-200 bg-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-gold-400/40 disabled:opacity-100"
-              />
-              <input
-                type="date"
-                value={local.escritoFechaLimite ?? ''}
-                disabled={soloLectura}
-                onChange={(e) => patch('escritoFechaLimite', e.target.value || null)}
-                className="border border-amber-200 bg-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-gold-400/40 disabled:opacity-100"
-              />
-            </div>
-          )}
-        </div>
+        <EscritosSection
+          escritos={expediente.escritos}
+          soloLectura={soloLectura}
+          onAdd={onAddEscrito}
+          onUpdate={onUpdateEscrito}
+          onMarcar={onMarcarEscrito}
+          onEliminar={onEliminarEscrito}
+        />
 
         <div className="grid sm:grid-cols-2 gap-4">
           <div>

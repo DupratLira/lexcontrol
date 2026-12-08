@@ -20,11 +20,17 @@ export default function NewExpedienteModal({ onClose, onCreate }: Props) {
   const [cliente, setCliente] = useState('Despacho');
   const [fechaLimite, setFechaLimite] = useState('');
   const [escritoPendiente, setEscritoPendiente] = useState(false);
+  const [escritoTipo, setEscritoTipo] = useState('');
+  const [escritoFecha, setEscritoFecha] = useState('');
   const [error, setError] = useState('');
 
   const submit = () => {
     if (!numero.trim()) {
       setError('El número de expediente es obligatorio.');
+      return;
+    }
+    if (escritoPendiente && !escritoTipo.trim()) {
+      setError('Indica el tipo de escrito o desactiva la opción de escrito pendiente.');
       return;
     }
     onCreate({
@@ -39,7 +45,19 @@ export default function NewExpedienteModal({ onClose, onCreate }: Props) {
       situacionActual: '',
       proximoARealizar: '',
       fechaLimite: fechaLimite || null,
-      escritoPendiente,
+      escritos: escritoPendiente
+        ? [{
+            id: 'nuevo',
+            expedienteId: '',
+            tipo: escritoTipo.trim(),
+            fechaLimite: escritoFecha || null,
+            comentario: null,
+            completado: false,
+            completadoEn: null,
+            creadoPor: null,
+            creadoEn: new Date().toISOString(),
+          }]
+        : [],
     });
     onClose();
   };
@@ -145,6 +163,32 @@ export default function NewExpedienteModal({ onClose, onCreate }: Props) {
               <Toggle checked={escritoPendiente} onChange={setEscritoPendiente} />
               <span className="text-sm text-navy-900/80">¿Hay escrito próximo por realizar?</span>
             </label>
+            {escritoPendiente && (
+              <div className="grid grid-cols-[1fr_auto] gap-2 pb-3">
+                <input
+                  list="tipos-escrito-nuevo"
+                  value={escritoTipo}
+                  onChange={(e) => setEscritoTipo(e.target.value)}
+                  placeholder="Tipo de escrito"
+                  className="border border-navy-900/10 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-gold-400/40"
+                />
+                <input
+                  type="date"
+                  value={escritoFecha}
+                  onChange={(e) => setEscritoFecha(e.target.value)}
+                  className="border border-navy-900/10 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-gold-400/40"
+                />
+                <datalist id="tipos-escrito-nuevo">
+                  <option value="Contestación de demanda" />
+                  <option value="Desahogo de vista" />
+                  <option value="Ofrecimiento de pruebas" />
+                  <option value="Alegatos" />
+                  <option value="Recurso de apelación" />
+                  <option value="Demanda de amparo" />
+                </datalist>
+                <p className="col-span-2 text-[11px] text-navy-900/40">Si son varios, agrega los demás desde el detalle del expediente.</p>
+              </div>
+            )}
           </div>
           <p className="text-xs text-navy-900/40 italic">
             Los amparos, apelaciones y audiencias se agregan después, desde el detalle del expediente.

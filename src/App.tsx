@@ -84,6 +84,7 @@ function Dashboard({
     expedientes, loading, error, addExpediente, updateExpediente,
     addActuacion, updateActuacion, eliminarActuacion, concluirExpediente, eliminarExpediente,
     addAmparo, updateAmparo, eliminarAmparo, addApelacion, updateApelacion, eliminarApelacion,
+    addEscrito, updateEscrito, marcarEscrito, eliminarEscrito,
   } = useExpedientes(userEmail);
   const { isAdmin, rol } = useRolActual(userEmail);
   const esCliente = rol === 'cliente';
@@ -247,6 +248,10 @@ function Dashboard({
                     onAddApelacion={(datos) => addApelacion(selected.id, datos).catch((e) => alert('Error al guardar: ' + e.message))}
                     onUpdateApelacion={(apelacionId, datos) => updateApelacion(apelacionId, datos).catch((e) => alert('Error: ' + e.message))}
                     onEliminarApelacion={(apelacionId) => eliminarApelacion(apelacionId).catch((e) => alert('Error: ' + e.message))}
+                    onAddEscrito={(datos) => addEscrito(selected.id, datos).catch((e) => alert('Error al guardar: ' + e.message))}
+                    onUpdateEscrito={(escritoId, datos) => updateEscrito(escritoId, datos).catch((e) => alert('Error: ' + e.message))}
+                    onMarcarEscrito={(escritoId, completado) => marcarEscrito(escritoId, completado).catch((e) => alert('Error: ' + e.message))}
+                    onEliminarEscrito={(escritoId) => eliminarEscrito(escritoId).catch((e) => alert('Error: ' + e.message))}
                     onConcluir={(datos) => {
                       concluirExpediente(selected.id, datos).catch((e) => alert('Error: ' + e.message));
                       setSelectedId(null);

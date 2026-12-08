@@ -17,7 +17,9 @@ export function expedientesToCsv(expedientes: Expediente[]): string {
   const rows = expedientes.map((e) => [
     e.materia, e.numero, e.juzgado, e.ciudad, e.tipoJuicio, e.actor, e.demandado,
     e.cliente, e.situacionActual, e.proximoARealizar, e.fechaLimite ?? '',
-    e.escritoPendiente ? 'Si' : 'No',
+    e.escritoPendiente
+      ? e.escritos.filter((x) => !x.completado).map((x) => `${x.tipo}${x.fechaLimite ? ` (${x.fechaLimite})` : ''}`).join('; ') || 'Si'
+      : 'No',
     e.amparos.length > 0 ? e.amparos.map((a) => `${a.tipo ?? ''} ${a.numero ?? ''}`.trim()).join('; ') : 'No',
     e.apelaciones.length > 0 ? e.apelaciones.map((a) => `${a.sala ?? ''} ${a.toca ?? ''}`.trim()).join('; ') : 'No',
     e.concluido ? 'Si' : 'No',

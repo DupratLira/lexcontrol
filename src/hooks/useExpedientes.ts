@@ -7,11 +7,13 @@ import {
   rowToExpediente,
   rowToAmparo,
   rowToApelacion,
+  rowToEscrito,
   type ExpedienteRow,
+  type EscritoRow,
   type AmparoRow,
   type ApelacionRow,
 } from '../lib/mapExpediente';
-import type { Actuacion, Amparo, Apelacion, Expediente, MotivoConclusion, TipoAmparo } from '../types';
+import type { Actuacion, Amparo, Apelacion, Escrito, Expediente, MotivoConclusion, TipoAmparo } from '../types';
 
 // Las columnas `concluido`/`concluido_en` y `motivo_conclusion`/`motivo_nota`/
 // `monto_conciliacion` son opcionales: solo existen si se corrieron las
@@ -50,6 +52,7 @@ export function useExpedientes(userEmail: string | null) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const hasConcluidoCol = useRef(false);
+  const hasEscritosTable = useRef(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -119,6 +122,28 @@ export function useExpedientes(userEmail: string | null) {
         }
       }
 
+      // Escritos por realizar (varios por expediente). Si la tabla todavia no
+      // existe, se conserva el escrito unico de las columnas antiguas.
+      const { data: escritoRows, error: escritoErr } = await supabase
+        .from('escritos')
+        .select('id, expediente_id, tipo, fecha_limite, comentario, completado, completado_en, created_by_email, created_at')
+        .order('fecha_limite', { ascending: true, nullsFirst: false })
+        .order('created_at', { ascending: true });
+
+      hasEscritosTable.current = !escritoErr;
+      if (!escritoErr && escritoRows) {
+        const byExpediente = new Map<string, Escrito[]>();
+        for (const row of escritoRows as EscritoRow[]) {
+          const list = byExpediente.get(row.expediente_id) ?? [];
+          list.push(rowToEscrito(row));
+          byExpediente.set(row.expediente_id, list);
+        }
+        for (const exp of base) {
+          exp.escritos = byExpediente.get(exp.id) ?? [];
+          exp.escritoPendiente = exp.escritos.some((e) => !e.completado);
+        }
+      }
+
       setExpedientes(base);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Error al cargar expedientes');
@@ -143,6 +168,9 @@ export function useExpedientes(userEmail: string | null) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'actuaciones' }, () => {
         load();
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'escritos' }, () => {
+        load();
+      })
       .subscribe();
     return () => {
       supabase.removeChannel(channel);
@@ -151,10 +179,34 @@ export function useExpedientes(userEmail: string | null) {
 
   const addExpediente = useCallback(
     async (data: Partial<Expediente>) => {
-      const payload = { ...expedienteToPatch(data), created_by_email: userEmail, updated_by_email: userEmail };
+      const escritosNuevos = (data.escritos ?? []).filter((e) => e.tipo.trim());
+      const usarTabla = hasEscritosTable.current;
+      const datos: Partial<Expediente> = { ...data };
+      delete datos.escritos;
+      if (usarTabla) {
+        datos.escritoPendiente = false;
+      } else if (escritosNuevos.length > 0) {
+        // Sin tabla `escritos`: solo cabe uno en las columnas antiguas.
+        datos.escritoPendiente = true;
+        datos.escritoTipo = escritosNuevos[0].tipo;
+        datos.escritoFechaLimite = escritosNuevos[0].fechaLimite;
+      }
+      const payload = { ...expedienteToPatch(datos), created_by_email: userEmail, updated_by_email: userEmail };
       if (!hasConcluidoCol.current) delete payload.concluido;
-      const { error: err } = await supabase.from('expedientes').insert(payload);
+      const { data: creado, error: err } = await supabase.from('expedientes').insert(payload).select('id').single();
       if (err) throw err;
+      if (usarTabla && escritosNuevos.length > 0 && creado) {
+        const { error: escErr } = await supabase.from('escritos').insert(
+          escritosNuevos.map((e) => ({
+            expediente_id: (creado as { id: string }).id,
+            tipo: e.tipo.trim(),
+            fecha_limite: e.fechaLimite || null,
+            comentario: e.comentario || null,
+            created_by_email: userEmail,
+          }))
+        );
+        if (escErr) throw escErr;
+      }
       await load();
     },
     [userEmail, load]
@@ -166,6 +218,12 @@ export function useExpedientes(userEmail: string | null) {
       setExpedientes((prev) => prev.map((e) => (e.id === id ? { ...e, ...patch } : e)));
       const payload = expedienteToPatch(patch);
       if (!hasConcluidoCol.current) delete payload.concluido;
+      if (hasEscritosTable.current) {
+        // Los escritos viven en su propia tabla; no se pisan las columnas antiguas.
+        delete payload.es_escrito_pendiente;
+        delete payload.escrito_tipo;
+        delete payload.escrito_fecha_limite;
+      }
       payload.updated_by_email = userEmail;
       payload.updated_at = new Date().toISOString();
       const { error: err } = await supabase.from('expedientes').update(payload).eq('id', id);
@@ -342,6 +400,80 @@ export function useExpedientes(userEmail: string | null) {
     [load]
   );
 
+  const requiereTablaEscritos = () => {
+    if (!hasEscritosTable.current) {
+      throw new Error('Falta crear la tabla "escritos" en Supabase (correr el SQL de escritos múltiples).');
+    }
+  };
+
+  const addEscrito = useCallback(
+    async (expedienteId: string, datos: { tipo: string; fechaLimite: string | null; comentario?: string | null }) => {
+      requiereTablaEscritos();
+      const { error: err } = await supabase.from('escritos').insert({
+        expediente_id: expedienteId,
+        tipo: datos.tipo.trim(),
+        fecha_limite: datos.fechaLimite || null,
+        comentario: datos.comentario || null,
+        created_by_email: userEmail,
+      });
+      if (err) throw err;
+      await load();
+    },
+    [userEmail, load]
+  );
+
+  const updateEscrito = useCallback(
+    async (escritoId: string, datos: { tipo: string; fechaLimite: string | null; comentario?: string | null }) => {
+      requiereTablaEscritos();
+      const { error: err } = await supabase
+        .from('escritos')
+        .update({
+          tipo: datos.tipo.trim(),
+          fecha_limite: datos.fechaLimite || null,
+          comentario: datos.comentario || null,
+        })
+        .eq('id', escritoId);
+      if (err) throw err;
+      await load();
+    },
+    [load]
+  );
+
+  const marcarEscrito = useCallback(
+    async (escritoId: string, completado: boolean) => {
+      requiereTablaEscritos();
+      // optimista
+      setExpedientes((prev) =>
+        prev.map((exp) => {
+          if (!exp.escritos.some((e) => e.id === escritoId)) return exp;
+          const escritos = exp.escritos.map((e) =>
+            e.id === escritoId ? { ...e, completado, completadoEn: completado ? new Date().toISOString() : null } : e
+          );
+          return { ...exp, escritos, escritoPendiente: escritos.some((e) => !e.completado) };
+        })
+      );
+      const { error: err } = await supabase
+        .from('escritos')
+        .update({ completado, completado_en: completado ? new Date().toISOString() : null })
+        .eq('id', escritoId);
+      if (err) {
+        await load();
+        throw err;
+      }
+    },
+    [load]
+  );
+
+  const eliminarEscrito = useCallback(
+    async (escritoId: string) => {
+      requiereTablaEscritos();
+      const { error: err } = await supabase.from('escritos').delete().eq('id', escritoId);
+      if (err) throw err;
+      await load();
+    },
+    [load]
+  );
+
   return {
     expedientes,
     loading,
@@ -358,6 +490,10 @@ export function useExpedientes(userEmail: string | null) {
     addApelacion,
     updateApelacion,
     eliminarApelacion,
+    addEscrito,
+    updateEscrito,
+    marcarEscrito,
+    eliminarEscrito,
     concluirExpediente,
     eliminarExpediente,
   };
